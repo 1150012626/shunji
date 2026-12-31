@@ -1,0 +1,22 @@
+瞬记（Shunji）第三方组件与参考项目声明
+==========================================
+
+1. 声物记（Shengwuji）
+   - 项目：https://github.com/fantasyao/shengwuji
+   - 许可：Apache License 2.0（本仓库根目录 LICENSE 保留了该项目使用的许可文本）
+   - 参考范围：无通知栏常驻通知的悬浮窗实现思路（AccessibilityService + 隐藏通知渠道的前台服务）、
+     霞鹜文楷默认字体选择，以及清爽卡片、留白的界面视觉方向。
+   - 说明：瞬记 2.0.0 是使用 Kotlin + Jetpack Compose 与原生 Android View 编写的独立实现，
+     没有包含声物记的 Flutter / Dart 源代码。其悬浮窗采用 TYPE_ACCESSIBILITY_OVERLAY 窗口，
+     未复制声物记的具体业务代码。
+
+2. 霞鹜文楷（LXGW WenKai）
+   - 项目：https://github.com/lxgw/LxgwWenKai
+   - 字体文件：LXGWWenKaiMonoGBScreen.ttf（应用内重命名为 res/font/lxgw_wenkai.ttf）
+   - 许可：SIL Open Font License 1.1
+   - 许可全文：app/src/main/assets/licenses/OFL-LXGWWenKai.txt
+   - 使用范围：仅用于笔记正文、卡片正文预览、悬浮速记输入框等记录内容；
+     标题、按钮、时间等界面文字使用系统无衬线字体。
+
+3. AndroidX / Kotlin / Jetpack Compose / Material Components
+   - 版权归各自作者所有，分别遵循 Apache License 2.0 等开源许可。
