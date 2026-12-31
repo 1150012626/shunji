@@ -296,7 +296,7 @@ fun OnboardingScreen(
         }
         if (notificationHint) {
             Text(
-                "悬浮球和悬浮速记由系统的无障碍服务承载，并由系统以前台方式保活；不申请通知权限、不读取屏幕内容、不收集输入，也不会在通知中心留下任何常驻通知。不开启时仍可正常使用桌面图标记录。",
+                "悬浮球和悬浮速记由系统的无障碍服务承载，并由系统以前台方式保活；不申请通知权限、不收集输入，也不会在通知中心留下任何常驻通知。为兼容 vivo / OriginOS 的后台规则，服务声明了窗口内容读取等能力，但源码从不调用读屏、截图或按键拦截 API。不开启时仍可正常使用桌面图标记录。",
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
                 color = palette.inkSoft,
                 fontSize = 13.sp,

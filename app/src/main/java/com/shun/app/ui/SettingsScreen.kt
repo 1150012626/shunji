@@ -114,7 +114,7 @@ fun SettingsScreen(
                 letterSpacing = 0.5.sp
             )
             Spacer(Modifier.weight(1f))
-            Text("瞬 1.0.0", color = palette.inkSoft, fontSize = 12.5.sp)
+            Text("瞬 1.0.1", color = palette.inkSoft, fontSize = 12.5.sp)
         }
 
         Column(
@@ -168,7 +168,7 @@ fun SettingsScreen(
                 )
                 SettingRow(
                     title = "无障碍服务",
-                    subtitle = if (accessibilityEnabled) "已开启“瞬悬浮窗”；仅用于显示悬浮界面，不读取、不上传任何内容" else "未开启；只用于显示悬浮界面，不产生任何通知",
+                    subtitle = if (accessibilityEnabled) "已开启“瞬悬浮窗”；仅用于显示悬浮界面。为兼容 vivo 后台规则声明了读屏能力，但源码从不调用，不上传任何内容" else "未开启；只用于显示悬浮界面，不产生任何通知",
                     trailing = {
                         TextButton(onClick = { FloatingService.openAccessibilitySettings(context) }) {
                             Text(if (accessibilityEnabled) "管理" else "去开启", color = palette.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
@@ -338,7 +338,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                "瞬 · 悬浮速记 1.0.0\n无需账号，不做云同步",
+                "瞬 · 悬浮速记 1.0.1\n无需账号，不做云同步",
                 color = palette.inkSoft.copy(alpha = 0.7f),
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp,
@@ -361,7 +361,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "无障碍：仅用于承载悬浮球和悬浮速记窗口，不读取屏幕节点、不截图、不拦截按键、不采集输入，也不会上传任何内容；无障碍事件回调为空。\n" +
+                "无障碍：仅用于承载悬浮球和悬浮速记窗口。为兼容 vivo / OriginOS 的后台存活规则，服务声明了窗口内容读取、截图和按键过滤能力，但源码从不调用读屏、截图或按键拦截 API，无障碍事件回调为空，不采集输入，也不会上传任何内容。\n" +
                             "后台运行：沿用声物记的做法，无障碍服务连接后申请特殊用途前台保活，使用不显示的静默通知通道，并且不申请通知权限。部分系统仍可能显示自己的权限提示，这不代表瞬读取了屏幕内容。\n" +
                             "悬浮窗运行日志：仅保存在应用私有目录，记录服务连接/解绑、窗口显示/隐藏原因与异常信息，不记录笔记正文或标签，也不会上传。\n" +
                             "相册 / 相机：只在添加图片时读取所选内容。\n" +

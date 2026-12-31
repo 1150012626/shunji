@@ -1,11 +1,11 @@
-# 瞬 · 悬浮速记（Android 1.0.0）
+# 瞬 · 悬浮速记（Android 1.0.1）
 
 **瞬**是一款独立的本地速记应用：以 **瞬记 1.4.2** 的完整功能为基线，界面改为参照 **声物记** 配色思路的晴空蓝、白色与蓝灰，保留霞鹜文楷正文，并把悬浮球、贴边短条和悬浮速记页接入基于声物记实践的无障碍悬浮层。
 
-- 发布包：[`dist/瞬-1.0.0.apk`](dist/瞬-1.0.0.apk)（20,602,952 字节，SHA-256 `f32e4bcb54dd9aebb0f99a8c2cd2d7f9ee20d96d68c40a8e0aeef690661f8bc9`）
+- 发布包：[`dist/瞬-1.0.1.apk`](dist/瞬-1.0.1.apk)（20,603,276 字节，SHA-256 `ee821163f0d007b4b190ac0ee555abeb1c4e6ca3ee07a7c75b6f1db6698dd04d`）
 - 校验和：[`dist/SHA256SUMS.txt`](dist/SHA256SUMS.txt)
 - 新包名：`com.shun.app`，可与旧「瞬记」并存
-- 版本：`1.0.0`（versionCode `1`）
+- 版本：`1.0.1`（versionCode `2`）
 - 支持系统：Android 8.0（API 26）– Android 17（compileSdk / targetSdk 36）
 - 架构：Kotlin + Jetpack Compose（Material 3），无 Flutter、无账号、无联网
 - 字体：正文字体内置霞鹜文楷（LXGW WenKai），界面控件使用系统无衬线字体
@@ -38,7 +38,8 @@
 - `TYPE_ACCESSIBILITY_OVERLAY` 无障碍悬浮窗，无需 `SYSTEM_ALERT_WINDOW`；
 - `onServiceConnected()` 中先以 `IMPORTANCE_NONE` 的静默频道调用 `startForeground(..., FOREGROUND_SERVICE_TYPE_SPECIAL_USE)`，提升进程优先级；
 - 声明 `typeAllMask`、`flagDefault|flagRequestFilterKeyEvents`、`canRequestFilterKeyEvents`、`canTakeScreenshot` 与 `isAccessibilityTool`；
-- 保持 `canRetrieveWindowContent="false"`，事件回调为空、按键回调恒为 `false`，不读取或截图任何屏幕内容，不拦截按键；
+- 声明 `canRetrieveWindowContent="true"`：Android 17 上非工具型无障碍可能被自动关闭，而部分 vivo / OriginOS 系统还会在退到后台时回收 `canRetrieveWindowContent="false"` 的服务。因此 1.0.1 对齐了声明，以尽量满足系统对后台无障碍服务的识别规则；
+- 源码从不调用 `getWindows()`、`getRootInActiveWindow()`、`performGlobalAction()` 或截图 API，无障碍事件回调为空、按键回调恒为 `false`，不读取屏幕节点、不截图、不拦截按键；这里的“不读取”指应用代码的实际行为，不代表系统层面没有授予读取能力；
 - 窗口使用 `FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_NO_LIMITS | FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED`，显示/隐藏只切换可见性，不反复创建窗口。
 
 **注意**：声物记的悬浮窗是按需显示，而本应用为了「点开就能写」需要一直保留入口球。因此即便沿用其机制，系统对长期显示悬浮层的服务仍可能执行更严格的后台策略，无法承诺在所有厂商系统上达到声物记按键面板的同等稳定性。建议同时按设置页的「保活指南」开启自启动、允许后台弹出/关联启动、锁定最近任务、关闭电池优化，并在锁屏与后台弹出权限中放行「瞬」。
@@ -56,6 +57,7 @@
 - `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_SPECIAL_USE`：仅用于无障碍服务进程保活。
 - 不申请 `POST_NOTIFICATIONS`，没有可见的前台服务通知或常驻通知。
 - 不申请 `SYSTEM_ALERT_WINDOW`；悬浮层来自无障碍服务窗口类型。
+- 无障碍服务为兼容后台存活声明了窗口内容读取、截图和按键过滤能力；源码不调用读屏/截图/拦截 API，不采集输入或上传，相关说明也显示在首次引导与设置页隐私说明中。
 - `WRITE_EXTERNAL_STORAGE` 仅在 Android 9 及以下用于导出；Android 10+ 使用 MediaStore 写入 `下载/瞬`。
 - 相机/相册均通过系统选择器，无需存储或相机静态权限。
 
@@ -67,7 +69,12 @@ $env:ANDROID_HOME = 'D:\tools\android-sdk'
 D:\tools\gradle-8.14\bin\gradle.bat :app:assembleRelease :app:lintDebug
 ```
 
-产物：`app/build/outputs/apk/release/app-release.apk`，发布副本在 `dist/瞬-1.0.0.apk`。Release 使用 debug 证书签名，便于直接安装；新包名无需覆盖旧版。`local.properties` 不入库，请按本机 SDK 路径配置。
+产物：`app/build/outputs/apk/release/app-release.apk`，发布副本在 `dist/瞬-1.0.1.apk`。Release 使用 debug 证书签名，便于直接安装；新包名无需覆盖旧版。`local.properties` 不入库，请按本机 SDK 路径配置。
+
+## 版本记录
+
+- 1.0.1：针对真机日志中“前台保活成功但数秒内被系统解绑”的现象，将无障碍配置改为 `canRetrieveWindowContent="true"`，并在解绑日志中记录系统开关状态；功能、界面与业务数据不变，覆盖安装 1.0.0 即可。
+- 1.0.0：基于瞬记 1.4.2 的独立新包，蓝白灰界面、霞鹜文楷正文、无障碍悬浮窗与静默保活。
 
 ## 源码结构
 

@@ -212,7 +212,10 @@ class FloatingService : AccessibilityService(), BallView.Listener {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        OverlayTraceLog.write(this, "onUnbind：系统解绑了无障碍服务")
+        OverlayTraceLog.write(
+            this,
+            "onUnbind：系统解绑了无障碍服务 enabled=${isAccessibilityEnabled(this)} intent=$intent",
+        )
         return super.onUnbind(intent)
     }
 
