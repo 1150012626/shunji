@@ -161,7 +161,7 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    FeatureLine("轻点「记」悬浮球，展开速记卡片；按住它可拖动位置。")
+                    FeatureLine("轻点「记」悬浮球打开速记卡片；拖到屏幕左右边缘松手会自动吸附并隐藏成窄条，轻点窄条即可展开。")
                     FeatureLine("记录正文使用霞鹜文楷，保存后会立即出现在主页卡片流。")
                     FeatureLine("和声物记一样，悬浮层来自系统无障碍服务，不使用通知栏常驻通知。")
                     FeatureLine("瞬记不会读取屏幕上的文字、图片或其他应用的内容。")

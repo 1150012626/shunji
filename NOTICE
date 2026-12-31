@@ -6,7 +6,7 @@
    - 许可：Apache License 2.0（本仓库根目录 LICENSE 保留了该项目使用的许可文本）
    - 参考范围：无通知栏常驻通知的悬浮窗实现思路（AccessibilityService + 隐藏通知渠道的前台服务）、
      霞鹜文楷默认字体选择，以及清爽卡片、留白的界面视觉方向。
-   - 说明：瞬记 2.0.0 是使用 Kotlin + Jetpack Compose 与原生 Android View 编写的独立实现，
+   - 说明：瞬记 2.0.x 是使用 Kotlin + Jetpack Compose 与原生 Android View 编写的独立实现，
      没有包含声物记的 Flutter / Dart 源代码。其悬浮窗采用 TYPE_ACCESSIBILITY_OVERLAY 窗口，
      未复制声物记的具体业务代码。
 

@@ -1,6 +1,9 @@
 package com.shunji.app.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -46,6 +49,8 @@ import com.shunji.app.R
 import com.shunji.app.data.NoteCategories
 import com.shunji.app.data.NoteRepository
 import com.shunji.app.util.AppPrefs
+import com.shunji.app.util.DockSide
+import com.shunji.app.util.FloatingDockGeometry
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -69,8 +74,13 @@ class FloatingNoteService : AccessibilityService() {
     private var foregroundPromoted = false
 
     private var ballView: FrameLayout? = null
+    private var ballLabel: TextView? = null
     private var ballParams: WindowManager.LayoutParams? = null
     private var ballAttached = false
+    private var ballHidden = false
+    private var ballDockSide: DockSide? = null
+    private var ballAnimator: ValueAnimator? = null
+    private var ballAnimationTargetX = 0
 
     private var panelView: FrameLayout? = null
     private var panelEdit: EditText? = null
@@ -154,6 +164,7 @@ class FloatingNoteService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        cancelBallAnimation(snapToTarget = true)
         if (panelView != null) {
             // 旋转或深浅色切换时保留草稿，重新铺设浮层配色。
             closePanel(restoreBall = false, resetDraft = false)
@@ -181,13 +192,17 @@ class FloatingNoteService : AccessibilityService() {
     }
 
     private fun teardownOverlay() {
+        cancelBallAnimation(snapToTarget = false)
         closePanel(restoreBall = false, resetDraft = true)
         if (ballAttached) {
             runCatching { windowManager.removeViewImmediate(ballView) }
         }
         ballAttached = false
         ballView = null
+        ballLabel = null
         ballParams = null
+        ballHidden = false
+        ballDockSide = null
         if (foregroundPromoted) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             foregroundPromoted = false
@@ -204,6 +219,7 @@ class FloatingNoteService : AccessibilityService() {
         val view = ballView ?: buildBallView(palette).also { ballView = it }
         val params = ballParams ?: buildBallParams().also { ballParams = it }
         clampBallParams(params)
+        applyBallAppearance(palette)
         runCatching { windowManager.addView(view, params) }
             .onSuccess { ballAttached = true }
     }
@@ -220,8 +236,37 @@ class FloatingNoteService : AccessibilityService() {
         val size = dpInt(BALL_SIZE_DP)
         val bounds = screenBounds()
         val prefs = overlayPrefs()
-        val defaultX = bounds.width() - size - dpInt(10f)
+        val defaultX = FloatingDockGeometry.expandedX(
+            DockSide.RIGHT,
+            bounds.width(),
+            size,
+            dpInt(EDGE_REST_MARGIN_DP)
+        )
         val defaultY = max(0, (bounds.height() * 0.63f).toInt())
+        val savedX = prefs.getInt(KEY_BALL_X, defaultX)
+        val savedY = prefs.getInt(KEY_BALL_Y, defaultY)
+        val savedHidden = prefs.getBoolean(KEY_BALL_HIDDEN, false)
+        if (savedHidden) {
+            ballHidden = true
+            ballDockSide = parseDockSide(prefs.getString(KEY_BALL_SIDE, null))
+        } else {
+            ballHidden = false
+            ballDockSide = null
+            if (!prefs.contains(KEY_BALL_HIDDEN)) {
+                // 旧版本只保存了坐标。升级后若球原本就在屏幕边缘，直接恢复贴边隐藏。
+                val maxX = max(0, bounds.width() - size)
+                val side = FloatingDockGeometry.nearestSide(
+                    savedX.coerceIn(0, maxX),
+                    bounds.width(),
+                    size,
+                    dpInt(EDGE_SNAP_DISTANCE_DP)
+                )
+                if (side != null) {
+                    ballHidden = true
+                    ballDockSide = side
+                }
+            }
+        }
         val params = WindowManager.LayoutParams(
             size,
             size,
@@ -233,8 +278,8 @@ class FloatingNoteService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt(KEY_BALL_X, defaultX)
-            y = prefs.getInt(KEY_BALL_Y, defaultY)
+            x = savedX
+            y = savedY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -250,15 +295,163 @@ class FloatingNoteService : AccessibilityService() {
     private fun clampBallParams(params: WindowManager.LayoutParams) {
         val size = if (params.width > 0) params.width else dpInt(BALL_SIZE_DP)
         val bounds = screenBounds()
-        params.x = params.x.coerceIn(0, max(0, bounds.width() - size))
+        if (ballHidden) {
+            val side = ballDockSide ?: DockSide.RIGHT.also { ballDockSide = it }
+            params.x = FloatingDockGeometry.hiddenX(
+                side,
+                bounds.width(),
+                size,
+                dpInt(BALL_PEEK_WIDTH_DP)
+            )
+        } else {
+            params.x = params.x.coerceIn(0, max(0, bounds.width() - size))
+        }
         params.y = params.y.coerceIn(0, max(0, bounds.height() - size))
     }
 
-    private fun saveBallPosition(params: WindowManager.LayoutParams) {
-        overlayPrefs().edit()
-            .putInt(KEY_BALL_X, params.x)
+    private fun parseDockSide(raw: String?): DockSide =
+        if (raw == DockSide.LEFT.name) DockSide.LEFT else DockSide.RIGHT
+
+    private fun saveBallPosition(
+        params: WindowManager.LayoutParams,
+        logicalX: Int = params.x
+    ) {
+        val editor = overlayPrefs().edit()
+            .putInt(KEY_BALL_X, logicalX)
             .putInt(KEY_BALL_Y, params.y)
-            .apply()
+            .putBoolean(KEY_BALL_HIDDEN, ballHidden)
+        val side = ballDockSide
+        if (ballHidden && side != null) {
+            editor.putString(KEY_BALL_SIDE, side.name)
+        } else {
+            editor.remove(KEY_BALL_SIDE)
+        }
+        editor.apply()
+    }
+
+    /** 贴边时缩小文字并把字贴近屏幕可见的一侧；展开时恢复完整的「记」字圆球。 */
+    private fun applyBallAppearance(palette: OverlayPalette = readPalette()) {
+        val ball = ballView ?: return
+        val label = ballLabel ?: return
+        val side = ballDockSide
+        if (ballHidden && side != null) {
+            ball.alpha = 0.82f
+            label.textSize = 15f
+            label.gravity = Gravity.CENTER_VERTICAL or
+                if (side == DockSide.LEFT) Gravity.END else Gravity.START
+            val innerPadding = dpInt(3f)
+            if (side == DockSide.LEFT) {
+                label.setPadding(0, 0, innerPadding, 0)
+            } else {
+                label.setPadding(innerPadding, 0, 0, 0)
+            }
+            ball.contentDescription = "瞬记悬浮速记已贴边隐藏，轻点展开，按住可拖动"
+        } else {
+            ball.alpha = 1f
+            label.textSize = 23f
+            label.gravity = Gravity.CENTER
+            label.setPadding(0, 0, 0, 0)
+            ball.contentDescription = "瞬记悬浮速记，轻点打开速记面板，按住可拖动"
+        }
+        ball.invalidate()
+    }
+
+    private fun animateBallToX(targetX: Int, durationMs: Long) {
+        cancelBallAnimation(snapToTarget = true)
+        val params = ballParams ?: return
+        val view = ballView ?: return
+        ballAnimationTargetX = targetX
+        if (!ballAttached || params.x == targetX) {
+            params.x = targetX
+            if (ballAttached) {
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            return
+        }
+        val startX = params.x
+        val animator = ValueAnimator.ofInt(startX, targetX).apply {
+            duration = durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animation ->
+                params.x = animation.animatedValue as Int
+                if (ballAttached) {
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (ballAnimator === animation) {
+                        ballAnimator = null
+                        params.x = targetX
+                        if (ballAttached) {
+                            runCatching { windowManager.updateViewLayout(view, params) }
+                        }
+                    }
+                }
+            })
+        }
+        ballAnimator = animator
+        animator.start()
+    }
+
+    private fun cancelBallAnimation(snapToTarget: Boolean) {
+        val animator = ballAnimator ?: return
+        ballAnimator = null
+        animator.removeAllUpdateListeners()
+        animator.removeAllListeners()
+        animator.cancel()
+        if (snapToTarget) {
+            ballParams?.let { params ->
+                params.x = ballAnimationTargetX
+                if (ballAttached) {
+                    runCatching { windowManager.updateViewLayout(ballView, params) }
+                }
+            }
+        }
+    }
+
+    /** 松手时靠近左右边缘：记录展开位置，滑出屏幕只保留一条可再次拉出的「记」字窄边。 */
+    private fun dockBallToSide(side: DockSide) {
+        val params = ballParams ?: return
+        val bounds = screenBounds()
+        val size = dpInt(BALL_SIZE_DP)
+        val logicalX = FloatingDockGeometry.expandedX(
+            side,
+            bounds.width(),
+            size,
+            dpInt(EDGE_REST_MARGIN_DP)
+        )
+        ballHidden = true
+        ballDockSide = side
+        saveBallPosition(params, logicalX)
+        applyBallAppearance()
+        val targetX = FloatingDockGeometry.hiddenX(
+            side,
+            bounds.width(),
+            size,
+            dpInt(BALL_PEEK_WIDTH_DP)
+        )
+        animateBallToX(targetX, 220L)
+    }
+
+    /** 轻点贴边隐藏的窄条：先滑出恢复完整悬浮球，不会直接打开速记面板。 */
+    private fun revealBall() {
+        if (!ballHidden) return
+        val side = ballDockSide ?: return
+        val params = ballParams ?: return
+        val bounds = screenBounds()
+        val size = dpInt(BALL_SIZE_DP)
+        val targetX = FloatingDockGeometry.expandedX(
+            side,
+            bounds.width(),
+            size,
+            dpInt(EDGE_REST_MARGIN_DP)
+        )
+        ballHidden = false
+        ballDockSide = null
+        applyBallAppearance()
+        saveBallPosition(params, targetX)
+        animateBallToX(targetX, 180L)
     }
 
     private fun buildBallView(palette: OverlayPalette): FrameLayout {
@@ -274,7 +467,9 @@ class FloatingNoteService : AccessibilityService() {
                 shape = GradientDrawable.OVAL
                 setStroke(dpInt(1.2f), withAlpha(Color.WHITE, 0x66))
             }
-            setOnClickListener { openPanel() }
+            setOnClickListener {
+                if (ballHidden) revealBall() else openPanel()
+            }
         }
         val label = TextView(this).apply {
             text = "记"
@@ -284,6 +479,7 @@ class FloatingNoteService : AccessibilityService() {
             setTextColor(Color.WHITE)
             typeface = Typeface.create(wenKai(), Typeface.BOLD)
         }
+        ballLabel = label
         ball.addView(
             label,
             FrameLayout.LayoutParams(
@@ -301,6 +497,9 @@ class FloatingNoteService : AccessibilityService() {
 
         ball.setOnTouchListener { view, event ->
             val params = ballParams ?: return@setOnTouchListener false
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && ballAnimator != null) {
+                return@setOnTouchListener true
+            }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
@@ -320,10 +519,29 @@ class FloatingNoteService : AccessibilityService() {
                         view.animate().cancel()
                         view.scaleX = 1f
                         view.scaleY = 1f
+                        if (ballHidden) {
+                            // 从贴边窄条向外拖动：先恢复完整圆球，再把后续位移交给拖动逻辑。
+                            val side = ballDockSide
+                            ballHidden = false
+                            ballDockSide = null
+                            if (side != null) {
+                                params.x = FloatingDockGeometry.expandedX(
+                                    side,
+                                    screenBounds().width(),
+                                    dpInt(BALL_SIZE_DP),
+                                    dpInt(EDGE_REST_MARGIN_DP)
+                                )
+                            }
+                            applyBallAppearance()
+                            startX = params.x
+                            startY = params.y
+                            downRawX = event.rawX
+                            downRawY = event.rawY
+                        }
                     }
                     if (dragging) {
-                        params.x = startX + dx.toInt()
-                        params.y = startY + dy.toInt()
+                        params.x = startX + (event.rawX - downRawX).toInt()
+                        params.y = startY + (event.rawY - downRawY).toInt()
                         clampBallParams(params)
                         runCatching { windowManager.updateViewLayout(view, params) }
                     }
@@ -334,14 +552,36 @@ class FloatingNoteService : AccessibilityService() {
                     if (dragging) {
                         clampBallParams(params)
                         runCatching { windowManager.updateViewLayout(view, params) }
-                        saveBallPosition(params)
+                        val bounds = screenBounds()
+                        val side = FloatingDockGeometry.nearestSide(
+                            params.x,
+                            bounds.width(),
+                            dpInt(BALL_SIZE_DP),
+                            dpInt(EDGE_SNAP_DISTANCE_DP)
+                        )
+                        if (side != null) {
+                            dockBallToSide(side)
+                        } else {
+                            ballHidden = false
+                            ballDockSide = null
+                            applyBallAppearance()
+                            saveBallPosition(params)
+                        }
+                    } else if (ballHidden) {
+                        revealBall()
                     } else {
                         view.performClick()
                     }
+                    dragging = false
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(100L).start()
+                    if (dragging) {
+                        clampBallParams(params)
+                        runCatching { windowManager.updateViewLayout(view, params) }
+                        saveBallPosition(params)
+                    }
                     dragging = false
                     true
                 }
@@ -357,6 +597,7 @@ class FloatingNoteService : AccessibilityService() {
 
     private fun openPanel() {
         if (!serviceActive || panelView != null) return
+        cancelBallAnimation(snapToTarget = true)
         if (ballAttached) {
             ballView?.animate()?.cancel()
             runCatching { windowManager.removeViewImmediate(ballView) }
@@ -813,7 +1054,12 @@ class FloatingNoteService : AccessibilityService() {
         private const val OVERLAY_PREFS = "shunji_overlay"
         private const val KEY_BALL_X = "ball_x"
         private const val KEY_BALL_Y = "ball_y"
+        private const val KEY_BALL_SIDE = "ball_dock_side"
+        private const val KEY_BALL_HIDDEN = "ball_hidden"
         private const val BALL_SIZE_DP = 56f
+        private const val BALL_PEEK_WIDTH_DP = 22f
+        private const val EDGE_SNAP_DISTANCE_DP = 56f
+        private const val EDGE_REST_MARGIN_DP = 6f
         private const val NOTIFICATION_ID = 9528
         private const val CHANNEL_ID = "shunji_overlay_runtime"
 
