@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">瞬记</string>
-    <string name="channel_floating">后台悬浮入口（隐藏）</string>
-    <string name="channel_desc">保持悬浮球常驻；通知不在通知栏显示，也不包含记录内容</string>
+    <string name="accessibility_service_label">瞬记悬浮窗</string>
+    <string name="accessibility_service_description">仅用于显示瞬记的悬浮球和悬浮速记窗口。不会读取屏幕内容，不会收集输入，也不会显示常驻通知。</string>
 </resources>

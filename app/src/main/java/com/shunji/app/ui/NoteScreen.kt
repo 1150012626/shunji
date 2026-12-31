@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -163,7 +162,9 @@ fun NoteScreen(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var bannerDismissed by rememberSaveable { mutableStateOf(false) }
-    var canDrawOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var accessibilityEnabled by remember {
+        mutableStateOf(FloatingService.isAccessibilityEnabled(context))
+    }
     var cameraFile by remember { mutableStateOf<File?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
     var showFullScreenEditor by remember { mutableStateOf(false) }
@@ -197,7 +198,7 @@ fun NoteScreen(
                 }
 
                 Lifecycle.Event.ON_RESUME -> {
-                    canDrawOverlay = Settings.canDrawOverlays(context)
+                    accessibilityEnabled = FloatingService.isAccessibilityEnabled(context)
                 }
 
                 else -> Unit
@@ -464,9 +465,9 @@ fun NoteScreen(
             onSwipeDown = { requestClose() },
         )
 
-        if (!overlay && settings.ballEnabled && !canDrawOverlay && !bannerDismissed) {
+        if (!overlay && settings.ballEnabled && !accessibilityEnabled && !bannerDismissed) {
             PermissionBanner(
-                onOpen = { FloatingService.openOverlaySettings(context) },
+                onOpen = { FloatingService.openAccessibilitySettings(context) },
                 onDismiss = { bannerDismissed = true },
             )
         }
@@ -818,14 +819,14 @@ private fun PermissionBanner(onOpen: () -> Unit, onDismiss: () -> Unit) {
         ShunjiIcon(R.drawable.ic_info, null, size = 18.dp, tint = palette.accent)
         Spacer(Modifier.width(9.dp))
         Text(
-            "悬浮球未开启，桌面图标仍可随时记录",
+            "悬浮球需先开启无障碍服务，不会读取屏幕内容，也不产生通知",
             color = palette.ink,
             fontSize = 13.sp,
             lineHeight = 19.sp,
             modifier = Modifier.weight(1f)
         )
         Text(
-            "去授权",
+            "去开启",
             color = palette.accent,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,

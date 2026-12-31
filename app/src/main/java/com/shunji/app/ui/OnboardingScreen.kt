@@ -1,6 +1,5 @@
 package com.shunji.app.ui
 
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,12 +54,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun OnboardingScreen(
     onFinish: () -> Unit,
-    onOpenOverlaySettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
 ) {
     val palette = LocalShunji.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var overlayGranted by remember { mutableStateOf(FloatingService.isAccessibilityEnabled(context)) }
     var overlayAttempted by rememberSaveable { mutableStateOf(false) }
     var notificationHint by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(pageCount = { 3 })
@@ -69,7 +68,7 @@ fun OnboardingScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                overlayGranted = Settings.canDrawOverlays(context)
+                overlayGranted = FloatingService.isAccessibilityEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -145,7 +144,7 @@ fun OnboardingScreen(
                         )
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "常驻一枚悬浮球，点开就能写。贴边后收成短条，随时点得回来；在瞬记应用内它会自动让开，回到桌面即可看到。",
+                    "开启无障碍悬浮窗后，一枚悬浮球常驻桌面，点开就能写。贴边后收成短条，随时点得回来；在瞬记应用内它会自动让开，回到桌面即可看到。",
                             color = palette.inkSoft,
                             fontSize = 15.5.sp,
                             lineHeight = 26.sp,
@@ -233,9 +232,9 @@ fun OnboardingScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     when {
-                        overlayGranted -> "悬浮窗权限已开启"
-                        overlayAttempted -> "未授权：可以继续使用桌面图标，稍后在设置里再开"
-                        else -> "未授权也可以从桌面图标进入，不会反复弹窗"
+                        overlayGranted -> "无障碍服务已开启，悬浮球随时可用"
+                        overlayAttempted -> "尚未开启：可以继续使用桌面图标，稍后在设置里再开"
+                        else -> "不开启也能从桌面图标记录，不会反复弹窗"
                     },
                     color = palette.inkSoft,
                     fontSize = 13.sp,
@@ -249,7 +248,7 @@ fun OnboardingScreen(
                 when {
                     pagerState.currentPage == 0 && !overlayGranted && !overlayAttempted -> {
                         overlayAttempted = true
-                        onOpenOverlaySettings()
+                        onOpenAccessibilitySettings()
                     }
 
                     pagerState.currentPage < 2 -> scope.launch {
@@ -271,7 +270,7 @@ fun OnboardingScreen(
         ) {
             Text(
                 when {
-                    pagerState.currentPage == 0 && !overlayGranted && !overlayAttempted -> "去开启悬浮窗"
+                    pagerState.currentPage == 0 && !overlayGranted && !overlayAttempted -> "去开启无障碍服务"
                     pagerState.currentPage < 2 -> "下一步"
                     else -> "开始记录"
                 },
@@ -290,14 +289,14 @@ fun OnboardingScreen(
             }
         ) {
             Text(
-                if (pagerState.currentPage > 0) "上一步" else "关于常驻通知",
+                if (pagerState.currentPage > 0) "上一步" else "为什么需要无障碍",
                 color = palette.inkSoft,
                 fontSize = 14.sp
             )
         }
         if (notificationHint) {
             Text(
-                "后台悬浮入口使用隐藏的静默通道，不会在通知栏显示常驻通知，也不包含任何记录内容。拒绝通知权限不影响速记和悬浮窗使用。",
+                "悬浮球和悬浮速记由系统的无障碍服务承载，只用于显示悬浮窗，不会读取屏幕内容、不会收集输入，也不会在通知中心留下任何常驻通知。不开启时仍可正常使用桌面图标记录。",
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 4.dp),
                 color = palette.inkSoft,
                 fontSize = 13.sp,

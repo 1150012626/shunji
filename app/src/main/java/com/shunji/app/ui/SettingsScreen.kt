@@ -1,9 +1,6 @@
 package com.shunji.app.ui
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -48,7 +45,6 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.shunji.app.R
@@ -69,21 +65,19 @@ fun SettingsScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val settings by store.prefs.state.collectAsState()
-    var canDrawOverlay by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
+    var accessibilityEnabled by remember {
+        mutableStateOf(FloatingService.isAccessibilityEnabled(context))
+    }
     var showPrivacy by remember { mutableStateOf(false) }
     var showDndDialog by remember { mutableStateOf(false) }
     var alphaLocal by remember(settings.ballAlpha) { mutableStateOf(settings.ballAlpha) }
     val total by store.total.collectAsState()
 
-    val notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-        PackageManager.PERMISSION_GRANTED
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                canDrawOverlay = AndroidSettings.canDrawOverlays(context)
-                if (settings.ballEnabled && canDrawOverlay) FloatingService.sync(context)
+                accessibilityEnabled = FloatingService.isAccessibilityEnabled(context)
+                if (settings.ballEnabled && accessibilityEnabled) FloatingService.sync(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -110,7 +104,7 @@ fun SettingsScreen(
                 letterSpacing = 0.5.sp
             )
             Spacer(Modifier.weight(1f))
-            Text("瞬记 1.4.3", color = palette.inkSoft, fontSize = 12.5.sp)
+            Text("瞬记 1.4.4", color = palette.inkSoft, fontSize = 12.5.sp)
         }
 
         Column(
@@ -149,13 +143,13 @@ fun SettingsScreen(
             SettingGroup(title = "悬浮球") {
                 SettingSwitchRow(
                     title = "常驻悬浮球",
-                    subtitle = if (canDrawOverlay) "贴边后 1 秒收缩成短条，点击打开速记页" else "尚未获得悬浮窗权限，桌面图标仍可用",
+                    subtitle = if (accessibilityEnabled) "贴边后 1 秒收缩成短条，点击打开速记页" else "尚未开启无障碍服务，桌面图标仍可用",
                     checked = settings.ballEnabled,
                     onCheckedChange = { enabled ->
                         store.prefs.setBallEnabled(enabled)
-                        if (enabled && !AndroidSettings.canDrawOverlays(context)) {
-                            FloatingService.openOverlaySettings(context)
-                            onMessage("授权后悬浮球会自动出现")
+                        if (enabled && !FloatingService.isAccessibilityEnabled(context)) {
+                            FloatingService.openAccessibilitySettings(context)
+                            onMessage("在无障碍列表中开启“瞬记悬浮窗”，回到应用外即可看到悬浮球")
                         } else {
                             FloatingService.sync(context)
                             onMessage(if (enabled) "悬浮球已开启，回到桌面即可看到" else "悬浮球已关闭")
@@ -163,17 +157,17 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
-                    title = "悬浮窗权限",
-                    subtitle = if (canDrawOverlay) "已开启，可在其他应用之上显示" else "未开启，无法显示悬浮球",
+                    title = "无障碍服务",
+                    subtitle = if (accessibilityEnabled) "已开启“瞬记悬浮窗”，不会读取屏幕内容" else "未开启；只用于显示悬浮球，不产生任何通知",
                     trailing = {
-                        TextButton(onClick = { FloatingService.openOverlaySettings(context) }) {
-                            Text(if (canDrawOverlay) "管理" else "去授权", color = palette.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                        TextButton(onClick = { FloatingService.openAccessibilitySettings(context) }) {
+                            Text(if (accessibilityEnabled) "管理" else "去开启", color = palette.accent, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                         }
                     },
                 )
                 SettingRow(
                     title = "后台保活",
-                    subtitle = "被系统清理时，请在系统设置允许自启动、关闭省电限制",
+                    subtitle = "无障碍服务由系统托管；若仍被清理，可在系统设置允许自启动并关闭省电限制",
                     trailing = {
                         TextButton(onClick = { openAppSettings(context) }) {
                             Text("系统设置", color = palette.inkSoft, fontSize = 13.sp)
@@ -303,19 +297,6 @@ fun SettingsScreen(
 
             SettingGroup(title = "权限与隐私") {
                 SettingRow(
-                    title = "通知权限",
-                    subtitle = if (notificationsGranted) "已授权；前台服务通知已隐藏，不在通知栏常驻" else "未授权；悬浮球与记录不受影响",
-                    trailing = {
-                        if (!notificationsGranted) {
-                            TextButton(onClick = { openNotificationSettings(context) }) {
-                                Text("去设置", color = palette.accent, fontSize = 13.5.sp)
-                            }
-                        } else {
-                            Text("已开启", color = palette.sage, fontSize = 12.5.sp)
-                        }
-                    },
-                )
-                SettingRow(
                     title = "权限说明与隐私",
                     subtitle = "所有内容只保存在本机，不上传、不统计",
                     onClick = { showPrivacy = true },
@@ -328,7 +309,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                "瞬记 · 悬浮速记 1.4.3\n无需账号，不做云同步",
+                "瞬记 · 悬浮速记 1.4.4\n无需账号，不做云同步",
                 color = palette.inkSoft.copy(alpha = 0.7f),
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp,
@@ -351,8 +332,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "悬浮窗：展示悬浮球入口，可在系统设置随时关闭。\n" +
-                            "通知：前台服务通知已设为隐藏频道，不显示在通知栏，也不含记录正文。\n" +
+                        "无障碍：仅用于承载悬浮球和悬浮速记窗口，不会读取屏幕内容，也不会采集输入。关闭无障碍服务后悬浮球消失，应用不会产生任何常驻通知。\n" +
                             "相册 / 相机：只在添加图片时读取所选内容。\n" +
                             "下载目录：导出 txt 或长图时写入「下载/瞬记」。",
                         color = palette.inkSoft,
@@ -427,18 +407,6 @@ private fun openAppSettings(context: android.content.Context) {
     val intent = Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS)
         .setData(android.net.Uri.parse("package:${context.packageName}"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(intent) }
-}
-
-private fun openNotificationSettings(context: android.content.Context) {
-    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-    } else {
-        Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            .setData(android.net.Uri.parse("package:${context.packageName}"))
-    }
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
 

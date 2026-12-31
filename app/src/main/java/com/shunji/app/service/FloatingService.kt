@@ -1,21 +1,17 @@
 package com.shunji.app.service
 
 import android.animation.ValueAnimator
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
+import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.media.AudioManager
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.app.KeyguardManager
@@ -23,8 +19,8 @@ import android.provider.Settings as AndroidSettings
 import android.view.Gravity
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
-import com.shunji.app.R
 import com.shunji.app.data.Prefs
 import com.shunji.app.data.Settings
 import com.shunji.app.ui.OverlayNoteActivity
@@ -41,7 +37,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
-class FloatingService : Service(), BallView.Listener {
+class FloatingService : AccessibilityService(), BallView.Listener {
 
     private lateinit var wm: WindowManager
     private lateinit var prefs: Prefs
@@ -71,6 +67,7 @@ class FloatingService : Service(), BallView.Listener {
     private var landscape = false
     private var mediaJob: Job? = null
     private var lowBattery = false
+    private var initialized = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -111,8 +108,10 @@ class FloatingService : Service(), BallView.Listener {
         if (shouldShow() && currentMode == BallView.Mode.BALL && atEdge) scheduleCollapse()
     }
 
-    override fun onCreate() {
-        super.onCreate()
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        if (initialized) return
+        initialized = true
         instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs(this)
@@ -121,7 +120,6 @@ class FloatingService : Service(), BallView.Listener {
         keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         appVisible = appForeground
-        startForeground(NOTIFICATION_ID, buildNotification())
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -143,30 +141,13 @@ class FloatingService : Service(), BallView.Listener {
         observeMedia()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopSelf()
-                return START_NOT_STICKY
-            }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
-            ACTION_REFRESH -> {
-                setupFromPrefs(first = false)
-                updateVisibility()
-            }
-
-            else -> {
-                setupFromPrefs(first = false)
-                updateVisibility()
-            }
-        }
-        return START_STICKY
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onInterrupt() = Unit
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (!initialized) return
         landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
         setupFromPrefs(first = false)
         if (ballView != null) applyLayout()
@@ -182,9 +163,10 @@ class FloatingService : Service(), BallView.Listener {
         try { unregisterReceiver(batteryReceiver) } catch (_: Throwable) {
         }
         scope.cancel()
-        prefs.close()
+        if (::prefs.isInitialized) prefs.close()
         removeBall()
         if (instance === this) instance = null
+        initialized = false
     }
 
     // ------------------------------------------------------------------ 设置
@@ -217,7 +199,7 @@ class FloatingService : Service(), BallView.Listener {
         scope.launch {
             prefs.state.collectLatest { s ->
                 if (!s.ballEnabled || s.collapseStyle == Settings.COLLAPSE_HIDDEN) {
-                    stopSelf()
+                    removeBall()
                     return@collectLatest
                 }
                 val signatureChanged = sizePx != dp(s.ballSizeDp)
@@ -280,7 +262,6 @@ class FloatingService : Service(), BallView.Listener {
 
     private fun shouldShow(): Boolean {
         if (!prefs.current.ballEnabled) return false
-        if (!AndroidSettings.canDrawOverlays(this)) return false
         // 只在熄屏时隐藏；不用 isKeyguardLocked 判断，部分 ROM 解锁后该状态会滞后，
         // 导致解锁后悬浮球不再出现。
         if (!powerManager.isInteractive) return false
@@ -322,7 +303,7 @@ class FloatingService : Service(), BallView.Listener {
         val p = WindowManager.LayoutParams(
             w,
             sizePx,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -575,40 +556,6 @@ class FloatingService : Service(), BallView.Listener {
         }
     }
 
-    // ------------------------------------------------------------------ 通知
-
-    private fun buildNotification(): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.channel_floating),
-                NotificationManager.IMPORTANCE_NONE
-            ).apply {
-                description = getString(R.string.channel_desc)
-                setShowBadge(false)
-                enableVibration(false)
-                setSound(null, null)
-                enableLights(false)
-                lockscreenVisibility = Notification.VISIBILITY_SECRET
-            }
-            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            // 1.4.2 使用旧的低重要性频道；Android 不支持修改已创建频道的级别，
-            // 因此改用全新的隐藏频道，并移除旧频道，避免通知栏出现常驻条目。
-            manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
-            manager.createNotificationChannel(channel)
-        }
-        return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_empty)
-            .setContentTitle("瞬记悬浮入口")
-            .setContentText("后台悬浮通道（已隐藏）")
-            .setOngoing(true)
-            .setShowWhen(false)
-            .setLocalOnly(true)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .setVisibility(Notification.VISIBILITY_SECRET)
-            .build()
-    }
-
     private fun screenInfo(): ScreenInfo {
         val extra = dp(24)
         return runCatching {
@@ -648,12 +595,6 @@ class FloatingService : Service(), BallView.Listener {
     private data class ScreenInfo(val width: Int, val height: Int, val top: Int, val bottom: Int)
 
     companion object {
-        private const val CHANNEL_ID = "floating_entry_silent_v2"
-        private const val LEGACY_CHANNEL_ID = "floating_entry"
-        private const val NOTIFICATION_ID = 1001
-        const val ACTION_STOP = "com.shunji.app.action.STOP_FLOATING"
-        const val ACTION_REFRESH = "com.shunji.app.action.REFRESH_FLOATING"
-
         @Volatile
         private var instance: FloatingService? = null
 
@@ -669,41 +610,42 @@ class FloatingService : Service(), BallView.Listener {
             instance?.setPageVisible(visible)
         }
 
-        fun sync(context: Context) {
-            val prefs = Prefs(context)
-            val canDraw = AndroidSettings.canDrawOverlays(context)
-            if (prefs.current.onboarded &&
-                prefs.current.ballEnabled &&
-                canDraw &&
-                prefs.current.collapseStyle != Settings.COLLAPSE_HIDDEN
-            ) {
-                try {
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, FloatingService::class.java)
-                    )
-                } catch (_: Throwable) {
+        /**
+         * 无障碍服务由系统绑定和回收，应用不能也不必启动或停止它。
+         * 设置变化时只需让已绑定的实例立即刷新悬浮层。
+         */
+        fun sync(@Suppress("UNUSED_PARAMETER") context: Context) {
+            instance?.let { service ->
+                service.handler.post {
+                    if (!service.initialized) return@post
+                    service.setupFromPrefs(first = false)
+                    service.updateVisibility()
+                    if (service.currentMode == BallView.Mode.BALL && service.atEdge) {
+                        service.scheduleCollapse()
+                    }
                 }
-            } else {
-                context.stopService(Intent(context, FloatingService::class.java))
             }
         }
 
-        fun stop(context: Context) {
-            context.stopService(Intent(context, FloatingService::class.java))
+        fun isAccessibilityEnabled(context: Context): Boolean {
+            val expected = ComponentName(context, FloatingService::class.java)
+            val enabled = AndroidSettings.Secure.getString(
+                context.contentResolver,
+                AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            return enabled.split(':').any { entry ->
+                entry.isNotBlank() && ComponentName.unflattenFromString(entry.trim()) == expected
+            }
         }
 
-        fun openOverlaySettings(context: Context) {
-            val intent = Intent(
-                AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        fun openAccessibilitySettings(context: Context) {
+            val intent = Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
                 context.startActivity(intent)
             } catch (_: Throwable) {
                 context.startActivity(
-                    Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
         }
