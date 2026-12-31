@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">瞬记</string>
-    <string name="overlay_service_label">瞬记 · 悬浮速记</string>
-    <string name="accessibility_description">在任意应用上方显示瞬记悬浮球，轻点即可随手记录；拖到屏幕边缘可自动贴边隐藏。瞬记不会读取屏幕上的其他内容。</string>
-    <string name="accessibility_summary">显示无通知栏常驻通知的「记」悬浮球</string>
+    <string name="channel_floating">后台悬浮入口（隐藏）</string>
+    <string name="channel_desc">保持悬浮球常驻；通知不在通知栏显示，也不包含记录内容</string>
 </resources>

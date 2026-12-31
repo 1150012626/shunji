@@ -1,11 +1,13 @@
-*.iml
+# Local Android / Gradle state
 .gradle/
 .kotlin/
-.idea/
-local.properties
 build/
 app/build/
+local.properties
+*.iml
+.idea/
 captures/
-.cxx/
-*.jks
-*.keystore
+
+# OS / editor
+.DS_Store
+Thumbs.db
