@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">瞬记</string>
     <string name="accessibility_service_label">瞬记悬浮窗</string>
-    <string name="accessibility_service_description">仅用于显示瞬记的悬浮球和悬浮速记窗口。不会读取屏幕内容，不会收集输入，也不会显示常驻通知。</string>
+    <string name="accessibility_service_description">仅用于显示瞬记的悬浮球和悬浮速记窗口，并由系统前台保活。不会读取屏幕内容、不会收集输入，也不会在通知栏显示常驻通知。</string>
 </resources>

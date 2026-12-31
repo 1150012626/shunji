@@ -104,7 +104,7 @@ fun SettingsScreen(
                 letterSpacing = 0.5.sp
             )
             Spacer(Modifier.weight(1f))
-            Text("瞬记 1.4.5", color = palette.inkSoft, fontSize = 12.5.sp)
+            Text("瞬记 1.4.6", color = palette.inkSoft, fontSize = 12.5.sp)
         }
 
         Column(
@@ -167,7 +167,7 @@ fun SettingsScreen(
                 )
                 SettingRow(
                     title = "后台保活",
-                    subtitle = "无障碍服务由系统托管；若仍被清理，可在系统设置允许自启动并关闭省电限制",
+                    subtitle = "无障碍服务已启用前台保活；不申请通知权限，通知栏不显示常驻条目。如仍被清理，可在系统设置允许自启动并关闭省电限制",
                     trailing = {
                         TextButton(onClick = { openAppSettings(context) }) {
                             Text("系统设置", color = palette.inkSoft, fontSize = 13.sp)
@@ -309,7 +309,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                "瞬记 · 悬浮速记 1.4.5\n无需账号，不做云同步",
+                "瞬记 · 悬浮速记 1.4.6\n无需账号，不做云同步",
                 color = palette.inkSoft.copy(alpha = 0.7f),
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp,
@@ -332,7 +332,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "无障碍：仅用于承载悬浮球和悬浮速记窗口，不会读取屏幕内容，也不会采集输入。关闭无障碍服务后悬浮球消失，应用不会产生任何常驻通知。\n" +
+                        "无障碍：仅用于承载悬浮球和悬浮速记窗口，不会读取屏幕内容，也不会采集输入。开启时服务以前台方式运行以防止被系统回收，但不申请通知权限，通知栏不显示常驻条目；关闭无障碍服务后悬浮球消失。\n" +
                             "相册 / 相机：只在添加图片时读取所选内容。\n" +
                             "下载目录：导出 txt 或长图时写入「下载/瞬记」。",
                         color = palette.inkSoft,

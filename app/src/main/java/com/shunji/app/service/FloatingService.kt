@@ -2,12 +2,16 @@ package com.shunji.app.service
 
 import android.animation.ValueAnimator
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.os.Build
@@ -21,6 +25,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
+import com.shunji.app.R
 import com.shunji.app.data.Prefs
 import com.shunji.app.data.Settings
 import com.shunji.app.ui.OverlayNoteActivity
@@ -110,6 +115,10 @@ class FloatingService : AccessibilityService(), BallView.Listener {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // 参照声物记：无障碍服务连接后立即原地升级为 specialUse 前台服务。
+        // 系统回收后台进程的成本更高，避免无障碍服务被省电策略反复解绑/重绑。
+        // 使用 IMPORTANCE_NONE 频道且应用不申请通知权限，通知栏不出现常驻通知。
+        promoteToForeground()
         if (initialized) return
         initialized = true
         instance = this
@@ -156,6 +165,10 @@ class FloatingService : AccessibilityService(), BallView.Listener {
     }
 
     override fun onDestroy() {
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Throwable) {
+        }
         super.onDestroy()
         handler.removeCallbacks(shrinkRunnable)
         handler.removeCallbacks(screenRestoreCheck)
@@ -594,7 +607,65 @@ class FloatingService : AccessibilityService(), BallView.Listener {
 
     private data class ScreenInfo(val width: Int, val height: Int, val top: Int, val bottom: Int)
 
+    /**
+     * 让系统绑定的无障碍服务获得前台服务资格，降低被国产 ROM 省电策略杀掉后
+     * “无障碍权限突然消失、过一阵又被系统重绑”的概率。
+     *
+     * 这里与声物记的保活思路一致：调用 startForeground 时不走 startForegroundService，
+     * 并在 Android 14+ 显式声明 FOREGROUND_SERVICE_TYPE_SPECIAL_USE。
+     * 应用不声明、不申请 POST_NOTIFICATIONS，且频道为 IMPORTANCE_NONE，
+     * 因此通知只作为系统要求的占位存在，不会出现在通知栏。
+     * 整段 try/catch：保活失败也不能影响悬浮窗本身。
+     */
+    private fun promoteToForeground() {
+        try {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        FOREGROUND_CHANNEL_ID,
+                        "悬浮窗后台运行",
+                        NotificationManager.IMPORTANCE_NONE
+                    ).apply {
+                        description = "无障碍悬浮窗保活通道（不显示在通知栏）"
+                        setShowBadge(false)
+                        enableVibration(false)
+                        enableLights(false)
+                        setSound(null, null)
+                        lockscreenVisibility = Notification.VISIBILITY_SECRET
+                    }
+                )
+                // 渠道缺失时系统会异步判定前台通知非法并杀进程，先建渠道再前台化。
+                if (manager.getNotificationChannel(FOREGROUND_CHANNEL_ID) == null) return
+            }
+            val notification = Notification.Builder(this, FOREGROUND_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_empty)
+                .setContentTitle("瞬记悬浮服务")
+                .setContentText("后台悬浮窗运行中")
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setLocalOnly(true)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setVisibility(Notification.VISIBILITY_SECRET)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    FOREGROUND_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(FOREGROUND_NOTIFICATION_ID, notification)
+            }
+        } catch (_: Throwable) {
+            // 前台化失败不致命，悬浮层继续由系统绑定的无障碍服务承载。
+        }
+    }
+
     companion object {
+        private const val FOREGROUND_CHANNEL_ID = "floating_accessibility_runtime_v1"
+        private const val FOREGROUND_NOTIFICATION_ID = 1002
+
         @Volatile
         private var instance: FloatingService? = null
 

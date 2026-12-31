@@ -821,7 +821,7 @@ private fun PermissionBanner(onOpen: () -> Unit, onDismiss: () -> Unit) {
         ShunjiIcon(R.drawable.ic_info, null, size = 18.dp, tint = palette.accent)
         Spacer(Modifier.width(9.dp))
         Text(
-            "悬浮球需先开启无障碍服务，不会读取屏幕内容，也不产生通知",
+            "悬浮球需先开启无障碍服务，不会读取屏幕内容，也不会在通知栏显示常驻通知",
             color = palette.ink,
             fontSize = 13.sp,
             lineHeight = 19.sp,
