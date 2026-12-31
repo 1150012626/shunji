@@ -3,5 +3,5 @@
     <cache-path name="camera" path="." />
     <files-path name="attachments" path="attachments/" />
     <external-files-path name="external_files" path="." />
-    <external-path name="public_downloads" path="Download/瞬记/" />
+    <external-path name="public_downloads" path="Download/瞬/" />
 </paths>

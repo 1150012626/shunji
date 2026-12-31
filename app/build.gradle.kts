@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.shunji.app"
+    namespace = "com.shun.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.shunji.app"
+        applicationId = "com.shun.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2009
-        versionName = "1.5.0"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     buildTypes {
