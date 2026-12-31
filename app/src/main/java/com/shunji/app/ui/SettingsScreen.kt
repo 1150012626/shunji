@@ -104,7 +104,7 @@ fun SettingsScreen(
                 letterSpacing = 0.5.sp
             )
             Spacer(Modifier.weight(1f))
-            Text("瞬记 1.4.4", color = palette.inkSoft, fontSize = 12.5.sp)
+            Text("瞬记 1.4.5", color = palette.inkSoft, fontSize = 12.5.sp)
         }
 
         Column(
@@ -309,7 +309,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                "瞬记 · 悬浮速记 1.4.4\n无需账号，不做云同步",
+                "瞬记 · 悬浮速记 1.4.5\n无需账号，不做云同步",
                 color = palette.inkSoft.copy(alpha = 0.7f),
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp,

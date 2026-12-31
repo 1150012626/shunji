@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -61,8 +62,9 @@ class BallView(context: Context, private val listener: Listener) : View(context)
     }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("serif", Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
     }
+    private val glyphBounds = Rect()
     private val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stripBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -87,10 +89,6 @@ class BallView(context: Context, private val listener: Listener) : View(context)
         val pressScale = if (pressed) 0.93f else 1f
         val r = radius * pressScale
 
-        ballPaint.color = 0x33000000
-        ballPaint.shader = null
-        canvas.drawCircle(cx, cy + dp(2.2f), r + dp(0.8f), ballPaint)
-
         ballPaint.shader = RadialGradient(
             cx - r * 0.35f, cy - r * 0.4f, r * 1.6f,
             intArrayOf(0xFFF09073.toInt(), 0xFFC6533A.toInt(), 0xFF9E3B26.toInt()),
@@ -104,9 +102,12 @@ class BallView(context: Context, private val listener: Listener) : View(context)
         canvas.drawCircle(cx, cy, r - dp(3.4f), ringPaint)
 
         glyphPaint.color = 0xFFFFF7EC.toInt()
-        glyphPaint.textSize = r * 1.02f
-        val baseline = cy - (glyphPaint.descent() + glyphPaint.ascent()) / 2f
-        canvas.drawText("记", cx, baseline, glyphPaint)
+        glyphPaint.textSize = r * 1.0f
+        glyphPaint.getTextBounds("记", 0, 1, glyphBounds)
+        // 用字形实际墨迹边界居中，避免衬线字体的左右留白与基线造成视觉偏心。
+        val glyphX = cx - glyphBounds.exactCenterX()
+        val glyphBaseline = cy - glyphBounds.exactCenterY()
+        canvas.drawText("记", glyphX, glyphBaseline, glyphPaint)
 
         ringPaint.color = 0x40FFFFFF
         canvas.drawCircle(cx, cy, r - dp(1f), ringPaint)

@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -850,7 +852,7 @@ private fun PermissionBanner(onOpen: () -> Unit, onDismiss: () -> Unit) {
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
     this.clickable(onClick = onClick)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun InputCard(
     modifier: Modifier,
@@ -1068,17 +1070,16 @@ private fun InputCard(
                     }
                 }
 
-                Row(
+                Spacer(Modifier.height(4.dp))
+                FlowRow(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     InputTool(R.drawable.ic_image, "相册", onPickImage)
                     InputTool(R.drawable.ic_camera, "拍照", onTakePhoto)
                     InputTool(R.drawable.ic_copy, "粘贴", onPaste)
-                    Spacer(Modifier.weight(1f))
                     if (overflows) {
                         Row(
                             modifier = Modifier
@@ -1097,7 +1098,14 @@ private fun InputCard(
                             Spacer(Modifier.width(4.dp))
                             Text("全屏输入", color = palette.accent, fontSize = 12.sp)
                         }
-                    } else if (lastDraftAt > 0L) {
+                    }
+                }
+                if (!overflows && lastDraftAt > 0L) {
+                    Spacer(Modifier.height(7.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Box(
                             Modifier
                                 .size(5.dp)
@@ -1108,11 +1116,21 @@ private fun InputCard(
                         Text(
                             "草稿已存 ${TimeFmt.listTime(lastDraftAt)}",
                             color = palette.inkSoft.copy(alpha = 0.85f),
-                            fontSize = 11.5.sp
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f),
                         )
-                    } else if (kind == NoteKind.CHECKLIST.code) {
-                        Text("每行一条 · 保存后可勾选", color = palette.inkSoft, fontSize = 11.5.sp)
                     }
+                } else if (!overflows && kind == NoteKind.CHECKLIST.code) {
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        "每行一条 · 保存后可勾选",
+                        color = palette.inkSoft,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

@@ -76,37 +76,13 @@ class OverlayNoteActivity : ComponentActivity() {
                         border = BorderStroke(1.dp, palette.surface.copy(alpha = 0.52f)),
                         shadowElevation = 26.dp,
                     ) {
-                        androidx.compose.foundation.layout.Column {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 10.dp, bottom = 2.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .widthIn(min = 42.dp)
-                                        .background(
-                                            palette.inkSoft.copy(alpha = 0.28f),
-                                            RoundedCornerShape(50),
-                                        )
-                                        .padding(top = 2.dp, bottom = 2.dp),
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            ) {
-                                NoteApp(
-                                    store = store,
-                                    overlay = true,
-                                    share = null,
-                                    onShareConsumed = {},
-                                    onClose = { finish() },
-                                )
-                            }
-                        }
+                        NoteApp(
+                            store = store,
+                            overlay = true,
+                            share = null,
+                            onShareConsumed = {},
+                            onClose = { finish() },
+                        )
                     }
                 }
             }

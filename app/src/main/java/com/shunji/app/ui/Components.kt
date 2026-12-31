@@ -15,8 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -210,6 +210,7 @@ fun CategoryChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryFilterBar(
     selected: String?,
@@ -223,18 +224,19 @@ fun CategoryFilterBar(
         color = palette.surface,
         border = BorderStroke(1.dp, palette.line.copy(alpha = 0.65f)),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(horizontal = 9.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             ShunjiIcon(
                 R.drawable.ic_tag,
                 null,
                 size = 15.dp,
                 tint = palette.inkSoft.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 5.dp),
             )
             Surface(
                 modifier = Modifier
@@ -276,6 +278,7 @@ fun CategoryFilterBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategorySelector(
     selected: String?,
@@ -285,16 +288,24 @@ fun CategorySelector(
     compact: Boolean = false,
 ) {
     val palette = LocalShunji.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
     ) {
-        Text("标签", color = palette.inkSoft, fontSize = if (compact) 11.5.sp else 12.5.sp)
+        Text(
+            "标签",
+            color = palette.inkSoft,
+            fontSize = if (compact) 12.sp else 13.sp,
+            modifier = Modifier.padding(top = if (compact) 4.dp else 5.dp),
+        )
         if (hint != null) {
-            Text(hint, color = palette.inkSoft.copy(alpha = 0.55f), fontSize = if (compact) 10.sp else 11.sp)
+            Text(
+                hint,
+                color = palette.inkSoft.copy(alpha = 0.65f),
+                fontSize = if (compact) 11.sp else 12.sp,
+                modifier = Modifier.padding(top = if (compact) 4.dp else 5.dp),
+            )
             Spacer(Modifier.width(1.dp))
         }
         Categories.all.forEach { category ->
