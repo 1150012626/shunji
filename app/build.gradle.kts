@@ -11,8 +11,8 @@ android {
         applicationId = "com.shunji.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2008
-        versionName = "1.4.9"
+        versionCode = 2009
+        versionName = "1.5.0"
     }
 
     buildTypes {

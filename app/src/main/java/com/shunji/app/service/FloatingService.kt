@@ -193,9 +193,12 @@ class FloatingService : AccessibilityService(), BallView.Listener {
             Log.w("ShunjiFloating", "更新无障碍服务能力声明失败", e)
             OverlayTraceLog.write(this, "更新无障碍服务能力声明失败: ${e.javaClass.simpleName}: ${e.message}")
         }
+        val toolFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            serviceInfo?.isAccessibilityTool == true
         OverlayTraceLog.write(
             this,
-            "无障碍能力: flags=${serviceInfo?.flags}, eventTypes=${serviceInfo?.eventTypes}"
+            "无障碍能力: flags=${serviceInfo?.flags}, eventTypes=${serviceInfo?.eventTypes}, " +
+                "isAccessibilityTool=$toolFlag"
         )
     }
 
