@@ -23,7 +23,6 @@ data class Settings(
     val ballSide: String = "right",
     val ballYPortrait: Float = 0.72f,
     val ballYLandscape: Float = 0.62f,
-    val guardEnabled: Boolean = false,
 ) {
     companion object {
         const val THEME_SYSTEM = "system"
@@ -72,7 +71,6 @@ class Prefs(context: Context) {
             ballSide = sp.getString("ballSide", defaults.ballSide) ?: defaults.ballSide,
             ballYPortrait = sp.getFloat("ballYPortrait", defaults.ballYPortrait).coerceIn(0.08f, 0.92f),
             ballYLandscape = sp.getFloat("ballYLandscape", defaults.ballYLandscape).coerceIn(0.08f, 0.92f),
-            guardEnabled = sp.getBoolean("guardEnabled", defaults.guardEnabled),
         )
     }
 
@@ -96,7 +94,6 @@ class Prefs(context: Context) {
             .putString("ballSide", next.ballSide)
             .putFloat("ballYPortrait", next.ballYPortrait)
             .putFloat("ballYLandscape", next.ballYLandscape)
-            .putBoolean("guardEnabled", next.guardEnabled)
             .apply()
         _state.value = next
     }
@@ -114,7 +111,6 @@ class Prefs(context: Context) {
     fun setIncludeMetaOnCopy(value: Boolean) = update { it.copy(includeMetaOnCopy = value) }
     fun setLongImageWidth(value: Int) = update { it.copy(longImageWidth = value) }
     fun setOnboarded(value: Boolean) = update { it.copy(onboarded = value) }
-    fun setGuardEnabled(value: Boolean) = update { it.copy(guardEnabled = value) }
 
     fun setBallSide(side: String, y: Float, landscape: Boolean) = update {
         if (landscape) it.copy(ballSide = side, ballYLandscape = y.coerceIn(0.08f, 0.92f))

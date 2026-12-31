@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,7 +57,7 @@ import com.shunji.app.R
 import com.shunji.app.data.NoteStore
 import com.shunji.app.data.Settings
 import com.shunji.app.service.FloatingService
-import com.shunji.app.service.OverlayGuardService
+import com.shunji.app.util.OverlayTraceLog
 import com.shunji.app.util.TimeFmt
 
 @Composable
@@ -72,13 +75,11 @@ fun SettingsScreen(
     var accessibilityEnabled by remember {
         mutableStateOf(FloatingService.isAccessibilityEnabled(context))
     }
-    var guardPermissionGranted by remember {
-        mutableStateOf(OverlayGuardService.canWriteSecureSettings(context))
-    }
     var showPrivacy by remember { mutableStateOf(false) }
     var showDndDialog by remember { mutableStateOf(false) }
     var showKeepAliveGuide by remember { mutableStateOf(false) }
-    var showGuardInfo by remember { mutableStateOf(false) }
+    var showRuntimeLog by remember { mutableStateOf(false) }
+    var runtimeLog by remember { mutableStateOf("") }
     var alphaLocal by remember(settings.ballAlpha) { mutableStateOf(settings.ballAlpha) }
     val total by store.total.collectAsState()
 
@@ -86,9 +87,7 @@ fun SettingsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessibilityEnabled = FloatingService.isAccessibilityEnabled(context)
-                guardPermissionGranted = OverlayGuardService.canWriteSecureSettings(context)
                 if (settings.ballEnabled && accessibilityEnabled) FloatingService.sync(context)
-                OverlayGuardService.sync(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -115,7 +114,7 @@ fun SettingsScreen(
                 letterSpacing = 0.5.sp
             )
             Spacer(Modifier.weight(1f))
-            Text("瞬记 1.4.7", color = palette.inkSoft, fontSize = 12.5.sp)
+            Text("瞬记 1.4.8", color = palette.inkSoft, fontSize = 12.5.sp)
         }
 
         Column(
@@ -176,36 +175,6 @@ fun SettingsScreen(
                         }
                     },
                 )
-                SettingSwitchRow(
-                    title = "掉线自动恢复（ADB 增强）",
-                    subtitle = when {
-                        settings.guardEnabled && guardPermissionGranted ->
-                            "已开启：系统清空无障碍开关时自动补回。主动停用无障碍前，请先关闭本项"
-                        !guardPermissionGranted ->
-                            "可选：系统把无障碍开关本身清空时自动补回，需先用 ADB 授权（点按查看说明）"
-                        else ->
-                            "已具备授权；开启后可自动补回被系统清空的无障碍开关"
-                    },
-                    checked = settings.guardEnabled && guardPermissionGranted,
-                    onCheckedChange = { checked ->
-                        if (checked) {
-                            if (!OverlayGuardService.canWriteSecureSettings(context)) {
-                                store.prefs.setGuardEnabled(false)
-                                OverlayGuardService.sync(context)
-                                showGuardInfo = true
-                            } else {
-                                guardPermissionGranted = true
-                                store.prefs.setGuardEnabled(true)
-                                OverlayGuardService.sync(context)
-                                onMessage("掉线自动恢复已开启；系统清空无障碍开关后会自动补回")
-                            }
-                        } else {
-                            store.prefs.setGuardEnabled(false)
-                            OverlayGuardService.sync(context)
-                            onMessage("掉线自动恢复已关闭")
-                        }
-                    },
-                )
                 SettingRow(
                     title = "后台保活",
                     subtitle = "已启用特殊前台保活；不申请通知权限，通知栏不显示常驻条目。OriginOS 还建议允许自启动、锁定最近任务、电池无限制并允许后台活动",
@@ -216,9 +185,20 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
-                    title = "vivo / OriginOS 保活清单",
-                    subtitle = "逐项检查自启动、最近任务锁定、后台弹出界面和锁屏显示",
+                    title = "vivo / OriginOS 保活与诊断",
+                    subtitle = "逐项检查保活设置；如果仍被系统掉线，可在运行日志中查看原因线索",
                     onClick = { showKeepAliveGuide = true },
+                    trailing = {
+                        ShunjiIcon(R.drawable.ic_chevron, null, size = 18.dp, tint = palette.inkSoft)
+                    },
+                )
+                SettingRow(
+                    title = "悬浮窗运行日志",
+                    subtitle = "查看本机最近的服务启停、窗口显示/隐藏和异常记录；不包含任何笔记内容",
+                    onClick = {
+                        runtimeLog = OverlayTraceLog.read(context).ifBlank { "暂无运行日志。请先开启一次无障碍服务并回到桌面。" }
+                        showRuntimeLog = true
+                    },
                     trailing = {
                         ShunjiIcon(R.drawable.ic_chevron, null, size = 18.dp, tint = palette.inkSoft)
                     },
@@ -358,7 +338,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                "瞬记 · 悬浮速记 1.4.7\n无需账号，不做云同步",
+                "瞬记 · 悬浮速记 1.4.8\n无需账号，不做云同步",
                 color = palette.inkSoft.copy(alpha = 0.7f),
                 fontSize = 12.5.sp,
                 lineHeight = 20.sp,
@@ -381,9 +361,9 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "无障碍：仅用于承载悬浮球和悬浮速记窗口，不采集输入，也不会上传任何内容。为兼容部分系统对无障碍服务的识别规则，服务声明了窗口内容读取、截图和按键过滤能力，但瞬记不会调用这些能力：无障碍事件回调为空，不读取屏幕节点、不截图、不拦截按键。\n" +
-                            "前台保活：开启时服务以前台方式运行，不申请通知权限，通知栏不显示常驻条目；关闭无障碍服务后悬浮球消失。\n" +
-                            "掉线自动恢复（可选）：默认关闭。只有你通过 ADB / Shizuku 授予系统级权限并在设置中主动开启后，才会在系统清空瞬记的无障碍开关时自动补回，并且只补回瞬记自己的条目。\n" +
+                        "无障碍：仅用于承载悬浮球和悬浮速记窗口，不读取屏幕节点、不截图、不拦截按键、不采集输入，也不会上传任何内容；无障碍事件回调为空。\n" +
+                            "后台运行：沿用声物记的做法，无障碍服务连接后申请特殊用途前台保活，使用不显示的静默通知通道，并且不申请通知权限。部分系统仍可能显示自己的权限提示，这不代表瞬记读取了屏幕内容。\n" +
+                            "悬浮窗运行日志：仅保存在应用私有目录，记录服务连接/解绑、窗口显示/隐藏原因与异常信息，不记录笔记正文或标签，也不会上传。\n" +
                             "相册 / 相机：只在添加图片时读取所选内容。\n" +
                             "下载目录：导出 txt 或长图时写入「下载/瞬记」。",
                         color = palette.inkSoft,
@@ -429,7 +409,7 @@ fun SettingsScreen(
                             "4. 后台弹出界面：应用信息 → 权限，允许“后台弹出界面”。\n\n" +
                             "5. 锁屏显示：应用信息 → 权限，允许“锁屏显示”。\n\n" +
                             "6. 回到系统设置 → 无障碍 → 已下载的应用，先关闭“瞬记悬浮窗”再重新开启。\n\n" +
-                            "如果退出应用后系统仍直接清空无障碍开关，说明系统没有把这些设置视为足够；可在应用设置中开启“掉线自动恢复（ADB 增强）”，它需要一次性授予系统级权限。",
+                            "如果退出应用后系统仍直接清空无障碍开关或悬浮窗被顶掉，请打开设置 → 悬浮窗运行日志，把最近记录反馈给开发者，以便判断是系统解绑、进程被杀，还是悬浮窗口被隐藏。",
                         color = palette.inkSoft,
                         fontSize = 14.5.sp,
                         lineHeight = 23.sp,
@@ -446,39 +426,55 @@ fun SettingsScreen(
         )
     }
 
-    if (showGuardInfo) {
-        val guardCommand =
-            "adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
+    if (showRuntimeLog) {
         AlertDialog(
-            onDismissRequest = { showGuardInfo = false },
-            title = { Text("掉线自动恢复（可选）") },
+            onDismissRequest = { showRuntimeLog = false },
+            title = { Text("悬浮窗运行日志") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column {
                     Text(
-                        "部分 vivo / OriginOS 系统不只会回收后台，还会直接清空系统设置里的无障碍开关。这个情况单靠无障碍服务自身无法恢复。\n\n" +
-                            "开启本项后，瞬记会运行一个独立的不可见前台守护（同样不在通知栏显示），发现瞬记自己的无障碍条目被清空时自动补回，系统随后会重新绑定悬浮窗。只有“常驻悬浮球”和本项同时开启且已授权时它才运行。\n\n" +
-                            "这是系统级权限，普通安装不会获得，需要一次性用 ADB 或 Shizuku 授权：\n" +
-                            "$guardCommand\n\n" +
-                            "授权完成后回到本页即可开启。\n\n" +
-                            "提醒：开启后若要主动停用无障碍，请先关闭本页的“掉线自动恢复”和“常驻悬浮球”，否则系统开关会被自动补回。",
+                        "只在本机保存，不包含笔记内容。最近一次服务会话位于末尾。",
                         color = palette.inkSoft,
-                        fontSize = 14.5.sp,
-                        lineHeight = 23.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    SelectionContainer {
+                        Text(
+                            text = runtimeLog,
+                            color = palette.ink,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .background(palette.paperDeep, RoundedCornerShape(12.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(10.dp),
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showGuardInfo = false }) {
-                    Text("知道了", color = palette.accent)
+                TextButton(onClick = {
+                    runtimeLog = OverlayTraceLog.read(context).ifBlank { "暂无运行日志。" }
+                }) {
+                    Text("刷新", color = palette.accent)
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("ADB 授权命令", guardCommand))
-                    onMessage("ADB 授权命令已复制")
-                }) {
-                    Text("复制命令", color = palette.inkSoft)
+                Row {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("瞬记悬浮窗运行日志", runtimeLog))
+                        onMessage("运行日志已复制")
+                    }) {
+                        Text("复制", color = palette.inkSoft)
+                    }
+                    TextButton(onClick = { showRuntimeLog = false }) {
+                        Text("关闭", color = palette.inkSoft)
+                    }
                 }
             },
             containerColor = palette.surface,

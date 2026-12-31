@@ -1,24 +1,29 @@
-# 瞬记 · 悬浮速记（Android 1.4.7）
+# 瞬记 · 悬浮速记（Android 1.4.8）
 
 以 **瞬记 1.4.2 源码**为基线的界面与悬浮窗优化版。记录、草稿、历史、详情、清单、图片、标签、星标、分享、导出等业务逻辑沿用 1.4.2，没有新增账号、联网或云同步。
 
-- 发布包：[`dist/瞬记-1.4.7.apk`](dist/瞬记-1.4.7.apk)
+- 发布包：[`dist/瞬记-1.4.8.apk`](dist/瞬记-1.4.8.apk)
 - 校验和：[`dist/SHA256SUMS.txt`](dist/SHA256SUMS.txt)
-- 版本：`1.4.7`（versionCode `2006`，同一 debug 证书，可直接覆盖 1.4.2–1.4.6 / 2.0.1）
+- 版本：`1.4.8`（versionCode `2007`，同一 debug 证书，可直接覆盖 1.4.2–1.4.7 / 2.0.1）
 - 包名：`com.shunji.app`
 - 支持系统：Android 8.0（API 26）– Android 15（targetSdk 34）
 - 数据：本机 SQLite + 应用私有附件目录，不联网、无账号、不云同步
 
-## 1.4.7 更新内容：对齐声物记的无障碍声明，增加可选掉线恢复
+## 1.4.8 更新内容：按声物记的方式重做无障碍悬浮窗生命周期
 
-- 背景：1.4.6 虽已做 `specialUse` 前台保活，但部分 vivo / OriginOS 仍会清空系统无障碍开关；声物记的稳定版本使用了更完整的能力声明。1.4.7 将无障碍配置对齐声物记：`typeAllMask`、`flagRequestFilterKeyEvents`、`canRequestFilterKeyEvents`、`canRetrieveWindowContent`、`canTakeScreenshot`，并保留前台 `specialUse` 提升。
-- 声明不等于使用：无障碍事件回调仍为空实现，不读取屏幕节点、不截图、不拦截或消费按键（`onKeyEvent` 恒为 `false`）；系统设置中因此可能显示更宽的权限描述，隐私说明已如实同步。系统可能因此提高无障碍白名单评级，但这一兼容性效果仍需在真机上验证。
-- `FloatingService` 的 `android:exported` 改为 `false`，仅允许系统绑定。
-- 新增**默认关闭**的“掉线自动恢复（ADB 增强）”：部分 OriginOS 会把授予第三方应用的无障碍条目直接从系统设置中删除，普通应用无法在服务被解绑后把自己写回。通过 ADB 或 Shizuku 一次性授予 `WRITE_SECURE_SETTINGS` 并在设置页主动开启后，独立的不可见前台守护会监听系统设置与定时自检，仅当瞬记自己的条目缺失时补回，不改其它无障碍服务；它与悬浮服务使用同一个隐藏通道，不新增通知条目。
-- 授权命令：`adb shell pm grant com.shunji.app android.permission.WRITE_SECURE_SETTINGS`（设置页可一键复制）。
-- 守护默认关闭，未授权时无法开启。**开启后若想主动停用无障碍，请先在瞬记设置中关闭“掉线自动恢复”和“常驻悬浮球”**，否则系统开关会被自动补回。
-- 设置页新增“vivo / OriginOS 保活清单”：自启动、最近任务锁定、电池无限制、后台弹出界面、锁屏显示、重开无障碍开关。
-- 1.4.2 的全部记录、草稿、图片、清单、标签、搜索、导出逻辑不变；1.4.3 的布局字体和 1.4.5 的悬浮窗修复保持不变。
+- 逐项对照了公开仓库 `fantasyao/shengwuji`（声物记）的 `VolumeKeyAccessibilityService.kt` 与 manifest 后，把瞬记的悬浮窗生命周期改成同样的模式：**窗口在 `onServiceConnected()` 时创建一次**；应用进入前台、打开速记页、息屏、媒体播放或免打扰时只把窗口设为 `View.GONE`，恢复时设回 `View.VISIBLE`，不再反复 `removeViewImmediate` / `addView`。窗口令牌在整个无障碍服务会话中保持不变。
+- `onServiceConnected()` 先以 `IMPORTANCE_NONE` 频道原地调用 `startForeground(..., FOREGROUND_SERVICE_TYPE_SPECIAL_USE)` 提升进程优先级，再创建窗口；前台服务资格失败时仅记日志，不新建第二个服务，也不调用 `startForegroundService`。
+- 窗口标志对齐声物记：`FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_NO_LIMITS | FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED`，窗口类型仍是 `TYPE_ACCESSIBILITY_OVERLAY`；点击、拖动、贴边 24dp、190ms 回弹、1 秒收缩、短条、免打扰、横屏媒体隐藏等 1.4.2 交互逻辑保持不变。
+- 纠正 1.4.7 的错误对齐：声物记实际声明的是 `canRetrieveWindowContent="false"`。瞬记 1.4.8 改回 `false`；保留 `typeAllMask`、`flagDefault|flagRequestFilterKeyEvents`、`canRequestFilterKeyEvents="true"`、`canTakeScreenshot="true"`，但事件回调为空且 `onKeyEvent` 恒为 `false`，不读取窗口节点、不截图、不拦截或消费按键。
+- 删除 1.4.7 引入的 `OverlayGuardService`、`WRITE_SECURE_SETTINGS` 权限、ADB 授权弹窗和设置项；应用不再申请任何系统级写设置权限。旧版遗留的 `guardEnabled` 键不再读取。
+- 新增本机“悬浮窗运行日志”（`files/floating_runtime.log`）：记录设备与系统版本、服务 `onCreate` / `onServiceConnected` / `onInterrupt` / `onUnbind` / `onRebind` / `onTaskRemoved` / `onDestroy`、前台化结果、无障碍能力、应用与悬浮页可见性、媒体/免打扰变化、窗口 `addView` / `updateViewLayout` / 显隐的失败原因和异常。只保留最近 300 行、超过 96KB 自动压缩，不记录笔记正文、标签或图片，不联网。设置 → 悬浮球 → “悬浮窗运行日志”可查看、刷新、复制；掉线后保留日志供排查。
+- 保持 1.4.2 的数据和全部业务功能不变，保持 1.4.3 的布局字体、1.4.5 的布局/球体修复和 1.4.6 的 `specialUse` 前台保活。
+
+> 说明：这是把声物记当前公开源码中的实现方式直接移植到瞬记的无障碍 `AccessibilityService` 悬浮窗，不等同于修改手机系统对瞬记的权限策略。若 vivo 仍回收进程或清空无障碍开关，运行日志会记录到哪一步；1.4.8 及以后的诊断与保活清单可在设置页查看。未连接真机，实际稳定性仍需安装后验证。
+
+## 1.4.7 历史更新：对齐无障碍声明与已移除的 ADB 守护
+
+- 1.4.7 曾尝试用更宽的声明和可选的 `WRITE_SECURE_SETTINGS` 守护来降低掉线概率；实际对照声物记源码后发现其 `canRetrieveWindowContent` 为 `false`，且守护并未解决问题，因此 1.4.8 已完整移除守护、相关权限和授权命令，并纠正能力声明。保留此记录仅用于说明版本历史。
 
 ## 1.4.6 更新内容：无障碍服务前台保活，减少“权限自己消失”的掉线
 
@@ -71,11 +76,11 @@
 
 ## 安装与首次使用
 
-1. 安装 [`dist/瞬记-1.4.7.apk`](dist/瞬记-1.4.7.apk)。
+1. 安装 [`dist/瞬记-1.4.8.apk`](dist/瞬记-1.4.8.apk)。
 2. 首次打开是 3 步引导；首页会引导前往系统无障碍设置，在“已下载的应用”中开启 **瞬记悬浮窗**。
 3. 未开启无障碍也能用桌面图标；应用只在本次会话提示一次，不反复弹窗。
 4. 应用不声明、不申请通知权限，也不申请悬浮窗权限；无障碍服务的前台保活使用不可见占位通知，不会在通知栏留下常驻条目。
-5. 若系统仍无故关闭无障碍开关，可先在设置页查看“vivo / OriginOS 保活清单”；若确认开关被系统直接清空，再按“掉线自动恢复（ADB 增强）”的说明授予系统级权限并手动开启。
+5. 若系统仍无故关闭无障碍开关或悬浮球被微信、QQ 等应用顶掉，可在设置页查看“vivo / OriginOS 保活清单”，并打开“悬浮窗运行日志”查看服务是否收到 `onUnbind`、窗口被谁隐藏或服务被重启；日志可一键复制反馈。
 
 ## 原有功能（1.4.2 基线，保持不变）
 
@@ -103,7 +108,7 @@ shunji/
     export/      txt 写入、长图分页绘制、系统分享
     service/     AccessibilityService 悬浮入口、BallView
     ui/          速记/历史/详情/设置/引导/全屏输入、主题、悬浮页
-    util/        时间、图片压缩与 EXIF
+    util/        时间、图片压缩与 EXIF、悬浮窗本机运行日志
   app/src/main/res/
     font/        霞鹜文楷字体
     xml/         无障碍服务声明
@@ -126,20 +131,21 @@ $env:ANDROID_HOME = 'D:\tools\android-sdk'
 
 ## 实现说明与边界
 
-- `FloatingService` 是系统绑定的 `AccessibilityService`，悬浮球窗口类型为 `TYPE_ACCESSIBILITY_OVERLAY`；窗口的创建、贴边、短条、动画、点击打开速记页沿用 1.4.2 实现。应用从不使用 `startForegroundService` 启动无障碍服务；系统绑定后，服务在 `onServiceConnected` 中原地调用 `startForeground` 获得 `specialUse` 前台资格，以降低被省电策略回收后掉线的概率。在设置里关闭悬浮球只会移除悬浮层，服务本身仍由系统管理。
-- 无障碍声明与声物记对齐：为兼容部分 OriginOS 对无障碍服务的识别规则，声明了 `canRetrieveWindowContent=true`、`canTakeScreenshot=true`、按键过滤及全事件类型；但瞬记**不调用这些能力**：事件回调为空，`onKeyEvent` 恒返回 `false`，没有读取节点、截图或拦截按键的代码。关闭无障碍服务或卸载应用后悬浮层立即消失。
+- `FloatingService` 是系统绑定的 `AccessibilityService`，悬浮球窗口类型为 `TYPE_ACCESSIBILITY_OVERLAY`，窗口标志为 `FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_NO_LIMITS | FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED`。窗口窗口只在 `onServiceConnected()` 中创建一次，之后仅切换 `View.VISIBLE` / `View.GONE`（与声物记一致），贴边、短条、动画、点击打开速记页沿用 1.4.2 状态机。应用从不使用 `startForegroundService` 启动任何服务；系统绑定后，服务在 `onServiceConnected` 中原地调用 `startForeground` 获得 `specialUse` 前台资格，以降低被省电策略回收后掉线的概率。在设置里关闭悬浮球或“完全隐藏”只会把窗口设为不可见，服务本身仍由系统管理，重新开启时复用原窗口。
+- 无障碍声明与声物记实际文件对齐：`typeAllMask`、`flagDefault|flagRequestFilterKeyEvents`、`canRequestFilterKeyEvents="true"`、`canTakeScreenshot="true"`，且 `canRetrieveWindowContent="false"`。`onAccessibilityEvent` 为空实现，`onKeyEvent` 恒返回 `false`，没有读取窗口节点、截图或拦截按键的代码；关闭无障碍服务或卸载应用后悬浮层立即消失。1.4.8 不使用 `WRITE_SECURE_SETTINGS` 或任何 ADB 授权。
 - 保活前台通知使用 `IMPORTANCE_NONE` 频道，且应用刻意不声明 `POST_NOTIFICATIONS` 权限，系统不会把它显示为通知栏常驻条目。若之前版本曾手动授予过通知权限，建议在系统通知设置中关闭瞬记的通知权限；本版本不会再次申请。
-- `OverlayGuardService` 可选守护：默认关闭，只有用户主动开启、悬浮球开启、且已授予 `WRITE_SECURE_SETTINGS` 时才运行。它每 15 秒和监听到无障碍列表变化时检查一次，只补回 `com.shunji.app/com.shunji.app.service.FloatingService` 这一条；关闭守护或悬浮球即停止。请勿在开启守护时直接从系统设置停用无障碍。
+- 悬浮窗运行日志：`app` 私有目录的 `floating_runtime.log`，只记录服务连接/解绑、可见性切换原因、窗口操作失败、前台化结果和异常文本；不记录笔记内容、不上传。`OverlayTraceLog.read/clear`供设置页查看，日志自动截断为最近 300 行。若系统直接杀死整个进程，进程内的日志会停在最后一次写入，这本身也能帮助判断是系统解绑还是静默杀进程。
 - 速记页仍为全屏半透明 Activity 承载，确保各厂商输入法都能在速记页弹键盘；1.4.4 中它由无障碍服务打开，不再依赖系统悬浮窗权限。
 - 视频/游戏隐藏只在横屏且检测到媒体播放时生效；无音频的全屏游戏可能不会自动隐藏，可在设置关闭。
 - 贴边短条触控热区比视觉宽度更宽，便于点击；系统侧滑返回在短条覆盖的局部区域可能被悬浮窗优先接收。
 - 导出写入 `下载/瞬记`；Android 8–9 首次导出会申请存储权限，拒绝时退回应用专属目录。
 - 图片附件存应用私有目录，卸载即清除；设置内提供导出全部文本作为带走数据的入口，不提供导入恢复（与 1.4.2 基线一致）。
-- 本次发布完成编译、lint 与 APK 签名校验；未连接真机。能力声明对齐、可选守护对 OriginOS 清空系统开关的实际效果、不同系统对截屏/读屏声明的展示差异，都需要安装后在真机上确认；若不接受更宽的声明，请停留在 1.4.6。
+- 本次发布完成编译、lint 与 APK 签名校验；未连接真机。1.4.8 是按声物记公开源码重构窗口生命周期并增加诊断日志，不能保证所有 vivo / OriginOS 版本或微信、QQ 的窗口策略都兼容；实际效果需要安装后在真机上验证。若仍掉线，请用设置页“悬浮窗运行日志”确认最后的生命周期事件再反馈。
 
 ## 历史说明
 
-- 1.4.7：对齐声物记的无障碍能力声明，修复被系统清空无障碍条目后无法自救的问题（可选 ADB 守护，默认关闭）；新增保活清单。
+- 1.4.8：直接移植声物记的无障碍悬浮窗生命周期（连接时控建窗口、之后仅切换可见性），保留 `specialUse` 前台保活；纠正读屏能力声明为 `false`，移除 ADB 守护和 `WRITE_SECURE_SETTINGS`；新增悬浮窗本机运行日志与保活清单。
+- 1.4.7：尝试对齐无障碍能力并加入可选 ADB 守护，但误将 `canRetrieveWindowContent` 声明为 `true`，守护未能解决掉线，已被 1.4.8 取代。
 - 1.4.6：无障碍服务增加 `specialUse` 前台保活（参考声物记），使用 `IMPORTANCE_NONE` 频道且不申请通知权限，以降低系统回收导致的无障碍掉线；业务逻辑不变。
 - 1.4.5：修复悬浮页顶部双横杠、标签/筛选/工具栏文字遮挡，以及悬浮球被越界阴影裁切和标识偏心；不改1.4.2业务逻辑。
 - 1.4.4：彻底移除前台服务通知与悬浮窗权限，改用无障碍悬浮层；保留 1.4.2 业务功能和 1.4.3 的布局、字体、悬浮窗外形。
