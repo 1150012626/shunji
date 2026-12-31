@@ -1,6 +1,7 @@
 package com.shunji.app.service
 
 import android.animation.ValueAnimator
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.AccessibilityService
 import android.app.Notification
 import android.app.NotificationChannel
@@ -20,7 +21,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.app.KeyguardManager
 import android.provider.Settings as AndroidSettings
+import android.util.Log
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -119,6 +122,7 @@ class FloatingService : AccessibilityService(), BallView.Listener {
         // 系统回收后台进程的成本更高，避免无障碍服务被省电策略反复解绑/重绑。
         // 使用 IMPORTANCE_NONE 频道且应用不申请通知权限，通知栏不出现常驻通知。
         promoteToForeground()
+        strengthenServiceInfo()
         if (initialized) return
         initialized = true
         instance = this
@@ -148,9 +152,27 @@ class FloatingService : AccessibilityService(), BallView.Listener {
         updateVisibility()
         observePrefs()
         observeMedia()
+        OverlayGuardService.sync(this)
+    }
+
+    /**
+     * 与声物记一致：部分 ROM 会忽略 XML 中的按键过滤标志，连接后再声明一次。
+     * 这里只声明兼容能力，不读取窗口节点、不截图、不拦截按键；事件回调仍为空。
+     */
+    private fun strengthenServiceInfo() {
+        try {
+            serviceInfo = serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            }
+        } catch (e: Throwable) {
+            Log.w("ShunjiFloating", "更新无障碍服务能力声明失败", e)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    /** 仅声明了按键过滤能力用于系统兼容，不消费任何按键事件。 */
+    override fun onKeyEvent(event: KeyEvent?): Boolean = false
 
     override fun onInterrupt() = Unit
 
@@ -170,6 +192,7 @@ class FloatingService : AccessibilityService(), BallView.Listener {
         } catch (_: Throwable) {
         }
         super.onDestroy()
+        OverlayGuardService.sync(this)
         handler.removeCallbacks(shrinkRunnable)
         handler.removeCallbacks(screenRestoreCheck)
         mediaJob?.cancel()
@@ -211,6 +234,7 @@ class FloatingService : AccessibilityService(), BallView.Listener {
     private fun observePrefs() {
         scope.launch {
             prefs.state.collectLatest { s ->
+                OverlayGuardService.sync(this@FloatingService)
                 if (!s.ballEnabled || s.collapseStyle == Settings.COLLAPSE_HIDDEN) {
                     removeBall()
                     return@collectLatest
@@ -657,8 +681,9 @@ class FloatingService : AccessibilityService(), BallView.Listener {
             } else {
                 startForeground(FOREGROUND_NOTIFICATION_ID, notification)
             }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
             // 前台化失败不致命，悬浮层继续由系统绑定的无障碍服务承载。
+            Log.w("ShunjiFloating", "无障碍服务前台化失败", e)
         }
     }
 
@@ -686,6 +711,7 @@ class FloatingService : AccessibilityService(), BallView.Listener {
          * 设置变化时只需让已绑定的实例立即刷新悬浮层。
          */
         fun sync(@Suppress("UNUSED_PARAMETER") context: Context) {
+            OverlayGuardService.sync(context)
             instance?.let { service ->
                 service.handler.post {
                     if (!service.initialized) return@post

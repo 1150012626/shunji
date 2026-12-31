@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -9,6 +10,11 @@
          刻意不声明、不申请 POST_NOTIFICATIONS，系统不会在通知栏显示常驻条目。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 可选的“掉线自动恢复”守护：只有用户通过 ADB/Shizuku 明确授予后才会生效。
+         用于部分 vivo/OriginOS 系统直接清空系统无障碍开关的场景。 -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <queries>
         <intent>
@@ -79,7 +85,7 @@
 
         <service
             android:name=".service.FloatingService"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="specialUse"
             android:label="@string/accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -92,6 +98,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="floating_note_overlay" />
+        </service>
+
+        <service
+            android:name=".service.OverlayGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="accessibility_overlay_guard" />
         </service>
 
         <provider
